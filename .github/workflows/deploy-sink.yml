@@ -1,0 +1,61 @@
+name: Deploy Sink
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-sink-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: welry-sites
+            account_id: 03c2f1ed980c79f435672ceab8d4b125
+            d1_id: af33e073-f16f-47f3-9998-5858a427b54a
+            kv_id: a2aa11bee420484dbb8114eed1d9e3fd
+            token_secret: CLOUDFLARE_API_TOKEN_WELRY
+          - target: leo-servicos
+            account_id: 5da0634ef442ba81ce705397b22c6299
+            d1_id: aefeb285-5959-4ff8-9413-4abb847cf236
+            kv_id: 7d9f72ba6bae4209b35c66130952d591
+            token_secret: CLOUDFLARE_API_TOKEN_LEO_SERVICOS
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Migrate D1 and deploy Worker
+        run: pnpm deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets[matrix.token_secret] }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ matrix.account_id }}
+          DEPLOY_WORKER_NAME: sink
+          DEPLOY_D1_DATABASE_ID: ${{ matrix.d1_id }}
+          DEPLOY_D1_DATABASE_NAME: sink
+          DEPLOY_KV_NAMESPACE_ID: ${{ matrix.kv_id }}
+          DEPLOY_ANALYTICS_DATASET: sink
